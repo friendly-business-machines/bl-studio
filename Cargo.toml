@@ -1,0 +1,40 @@
+[package]
+name = "bl-studio"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[features]
+default = ["gpui"]
+gpui = ["dep:gpui-kit"]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+toml_edit = "0.25"
+blkit-transpiler = { git = "https://github.com/friendly-business-machines/blkit.git", rev = "6964798187067b4eeceb3389edfd6e7171d6c079" }
+blkit-current = {package="blkit-transpiler",git="https://github.com/friendly-business-machines/blkit.git",rev="aa41751e20765f73f93cc3e2492ba4b858e8f871"}
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rust_decimal = { version = "1.39", default-features = false }
+zip = { version = "6", default-features = false }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+gpui-kit = { version = "=1.1.0", optional = true, default-features = false, features = ["gpui-pre", "component", "assets"] }
+wasm-bindgen = "=0.2.131"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+  "Window", "Request", "RequestInit", "Headers", "Response", "Document", "Element", "HtmlElement", "HtmlInputElement",
+  "HtmlTextAreaElement", "HtmlAnchorElement", "Storage", "Event",
+  "EventTarget", "MouseEvent", "KeyboardEvent", "WheelEvent", "DomRect",
+  "FileList", "File", "Blob", "Url", "CssStyleDeclaration", "Node", "console"
+] }
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+opt-level = "s"

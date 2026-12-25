@@ -1,0 +1,16 @@
+# Set BL_STUDIO_ORIGIN to https://studio.example.org on the Rust server.
+# Use stable, unique account IDs. Supply password hashes via the Caddy environment.
+studio.example.org {
+    basic_auth {
+        alex {$BL_ALEX_HASH}
+        sam  {$BL_SAM_HASH}
+    }
+
+    # Keep the standalone browser-storage experiment out of hosted workspaces.
+    respond /classic* 404
+
+    reverse_proxy 127.0.0.1:8080 {
+        header_up -Authorization
+        header_up X-BL-User {http.auth.user.id}
+    }
+}

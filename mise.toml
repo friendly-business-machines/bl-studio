@@ -1,0 +1,38 @@
+[tools]
+rust = { version = "1.100.1", targets = ["wasm32-unknown-unknown"] }
+zig = "0.15.2"
+node = "24.19.0"
+"npm:@fission-ai/openspec" = "1.13.2"
+
+[env]
+_.path = ["target/tools/bin", "scripts/zig"]
+ZIG_GLOBAL_CACHE_DIR = "{{config_root}}/target/zig-cache"
+OPENSPEC_TELEMETRY = "0"
+
+[tasks.build]
+run = "./build.sh"
+
+[tasks.dev]
+depends = ["build"]
+run = "cargo run --locked --manifest-path server/Cargo.toml"
+
+[tasks.spec-check]
+description = "Validate OpenSpec requirements, active changes and archived task lists"
+run = """
+openspec validate --all --strict --no-interactive
+openspec validate --archived --strict --no-interactive
+"""
+
+[tasks.check]
+description = "Check OpenSpec, Rust tests, formatting and both WebAssembly frontends"
+depends = ["spec-check"]
+run = """
+cargo fmt --check
+cargo fmt --manifest-path server/Cargo.toml --check
+cargo test --locked
+cargo test --manifest-path server/Cargo.toml --locked
+cargo clippy --locked --all-targets -- -D warnings
+cargo clippy --locked --release --target wasm32-unknown-unknown -- -D warnings
+cargo clippy --locked --release --target wasm32-unknown-unknown --no-default-features -- -D warnings
+cargo clippy --manifest-path server/Cargo.toml --locked --all-targets -- -D warnings
+"""

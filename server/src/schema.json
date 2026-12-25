@@ -1,0 +1,12 @@
+{
+  "type":"object","additionalProperties":false,
+  "required":["message","edits"],
+  "properties":{
+    "message":{"type":"string"},
+    "edits":{"type":"array","items":{
+      "type":"object","additionalProperties":false,
+      "required":["path","find","replace"],
+      "properties":{"path":{"type":"string"},"find":{"type":"string"},"replace":{"type":"string"}}
+    }}
+  }
+}

@@ -1,0 +1,4 @@
+[project]
+name = "order-service"
+blkit = "0.1.0"
+build_target = "crate"

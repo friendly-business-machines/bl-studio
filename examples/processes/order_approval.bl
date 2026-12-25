@@ -1,0 +1,53 @@
+namespace orders;
+version "1.0";
+
+start_event order_received {
+  output amount: Number;
+  output priority: Bool;
+}
+
+decision_task check_order {
+  input amount: Number;
+  input priority: Bool;
+  output needs_review: Bool = evaluate;
+
+  literal_expression evaluate {
+    output result: Bool;
+    expression amount > 1000 and not priority;
+  }
+}
+
+xor_split review_required {}
+
+input_request manual_review {
+  prompt "Approve this order?";
+  output approved: Bool;
+}
+
+decision_task auto_approve {
+  input review: Bool;
+  output approved: Bool = accept;
+  literal_expression accept {
+    output result: Bool;
+    expression not review;
+  }
+}
+
+end_event completed {
+  input approved: Bool;
+}
+
+process order_approval {
+  flow order_received -> check_order;
+  flow check_order -> review_required;
+  flow review_required -> manual_review when check_order.needs_review;
+  flow review_required -> auto_approve else;
+  flow manual_review -> completed;
+  flow auto_approve -> completed;
+
+  bind order_received.amount -> check_order.amount;
+  bind order_received.priority -> check_order.priority;
+  bind check_order.needs_review -> auto_approve.review;
+  bind manual_review.approved -> completed.approved;
+  bind auto_approve.approved -> completed.approved;
+}

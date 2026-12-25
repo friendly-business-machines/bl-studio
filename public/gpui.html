@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BL Studio · GPUI</title>
+<link rel="icon" href="./mark.svg">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#14151c;color:#c7c8da;font:14px system-ui,sans-serif}
+main{display:grid;justify-items:center;gap:12px;position:absolute;inset:0;align-content:center}
+canvas{position:relative;z-index:1;background:#14151c}
+</style>
+</head>
+<body>
+<main><img width="40" src="./mark.svg" alt="">Opening BL Studio…</main>
+<input hidden id="open" type="file" multiple accept=".bl,.toml">
+<input hidden id="folder" type="file" webkitdirectory multiple>
+<script type="module">import init from './studio.js'; await init();</script>
+</body>
+</html>

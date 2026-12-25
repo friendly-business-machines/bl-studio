@@ -1,0 +1,15 @@
+schema: spec-driven
+
+context: |
+  BL Studio edits BLKit .bl projects in a Rust GPUI workbench compiled to WebAssembly.
+  The Axum server owns per-account repositories, Git operations, Codex profiles and job queues.
+  Editing, agent review and simulation use in-memory files. Save changes the server working tree.
+  Jobs use saved snapshots. Both Rust crates share src/protocol.rs and src/revision.rs.
+  The two bundled BLKit experiment-01 snapshots have the same package version.
+  See docs/guide.md for workflows and deployment assumptions. Use mise run check for verification.
+
+rules:
+  specs:
+    - Describe observable behaviour with concrete examples. Separate browser state, saved files, staged changes and job snapshots where relevant.
+  tasks:
+    - Include validation for affected capabilities. Distinguish automated checks, browser observations and code inspection.

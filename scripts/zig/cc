@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# cc-rs passes LLVM target triples while Zig expects arch-os-abi.
+args=()
+for flag in "$@"; do
+    case "$flag" in
+        --target=*-unknown-linux-*) flag="${flag/-unknown-linux-/-linux-}" ;;
+    esac
+    args+=("$flag")
+done
+exec zig cc "${args[@]}"

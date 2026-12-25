@@ -1,0 +1,21 @@
+[package]
+name="bl-studio-server"
+version="0.1.0"
+edition="2024"
+license="AGPL-3.0-only"
+publish=false
+
+[dependencies]
+toml_edit = "0.25"
+syn = {version="2",features=["full","parsing"]}
+blkit-transpiler = { git = "https://github.com/friendly-business-machines/blkit.git", rev = "6964798187067b4eeceb3389edfd6e7171d6c079" }
+blkit-current = {package="blkit-transpiler",git="https://github.com/friendly-business-machines/blkit.git",rev="aa41751e20765f73f93cc3e2492ba4b858e8f871"}
+axum="0.8"
+tower-http={version="0.6",features=["fs"]}
+tokio={version="1",features=["macros","process","rt-multi-thread","net","io-util","time","sync"]}
+serde={version="1",features=["derive"]}
+serde_json="1"
+tempfile="3"
+
+[profile.dev]
+debug=0

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#191a21">
+<title>BL Studio</title>
+<link rel="icon" href="./mark.svg">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="app"><div class="loading"><img src="./mark.svg" width="38" alt="">Opening BL Studio…</div></div>
+<input hidden id="open" type="file" multiple accept=".bl,.toml">
+<input hidden id="folder" type="file" webkitdirectory multiple>
+<div id="popup"></div><div id="toast" role="status"></div>
+<script type="module">import init from './studio.js'; await init();</script>
+</body>
+</html>
