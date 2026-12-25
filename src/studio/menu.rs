@@ -30,7 +30,16 @@ impl Studio {
             File => vec![
                 ("New BL file…", "", Cmd::New, true),
                 ("New project…", "", Cmd::CreateProject, true),
-                ("Import project folder…", "", Cmd::Open(true), true),
+                (
+                    if cfg!(feature = "desktop") {
+                        "Open Git folder…"
+                    } else {
+                        "Import project folder…"
+                    },
+                    "",
+                    Cmd::Open(true),
+                    true,
+                ),
                 ("Open project…", "", Cmd::Menu(Popup::Projects), true),
                 ("Add files…", "", Cmd::Open(false), true),
                 ("Save file", "Ctrl S", Cmd::Save, true),
@@ -176,7 +185,7 @@ impl Studio {
         }))
     }
 
-    pub(super) fn dropdown(&self, menu: TopMenu, cx: &mut Context<Self>) -> Div {
+    pub(super) fn dropdown(&self, menu: TopMenu, width: f32, cx: &mut Context<Self>) -> Div {
         let x = MENUS
             .iter()
             .take_while(|m| m.0 != menu)
@@ -229,11 +238,6 @@ impl Studio {
                     }))
             }));
         }
-        let width = browser::window()
-            .inner_width()
-            .ok()
-            .and_then(|v| v.as_f64())
-            .unwrap_or(1280.) as f32;
         let start = if width > 840. { 132. } else { 48. };
         div()
             .absolute()

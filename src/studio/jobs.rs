@@ -49,7 +49,7 @@ impl Studio {
             action: action.clone(),
         };
         cx.spawn_in(w, async move |this, cx| {
-            let response = browser::post::<JobList>("/jobs", req).await;
+            let response = platform::jobs(req).await;
             let _ = cx.update(|w, cx| {
                 this.update(cx, |s, cx| {
                     if generation != s.generation {
@@ -69,7 +69,7 @@ impl Studio {
                                 };
                                 if project.files.is_empty()
                                     || !project.archive().is_ok_and(|d| {
-                                        browser::download(
+                                        platform::download(
                                             &format!("{}-rust-{id}.zip", project.name),
                                             &d,
                                         )
@@ -85,7 +85,7 @@ impl Studio {
                             if s.jobs.active() > 0 && !s.jobs.polling {
                                 s.jobs.polling = true;
                                 cx.spawn_in(w, async move |this, cx| {
-                                    browser::delay(900).await;
+                                    platform::delay(900).await;
                                     let _ = cx.update(|w, cx| {
                                         this.update(cx, |s, cx| {
                                             if s.generation == generation {

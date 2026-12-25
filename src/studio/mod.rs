@@ -14,9 +14,12 @@ use menu::TopMenu;
 mod syntax;
 mod view;
 
+#[cfg(target_arch = "wasm32")]
+use crate::browser as platform;
+#[cfg(feature = "desktop")]
+use crate::native as platform;
 use crate::{
     agent::Proposal,
-    browser,
     graph::insert_node,
     model::{Block, File, Index, Project, blocks, identifier, tokens},
     protocol::*,
@@ -31,15 +34,18 @@ use gpui_kit::{
     prelude::*,
     *,
 };
+#[cfg(target_arch = "wasm32")]
+use std::cell::RefCell;
 use std::{
     borrow::Cow,
-    cell::RefCell,
     collections::{HashMap, HashSet},
     ops::Range,
     rc::Rc,
 };
 use view::{base, *};
+#[cfg(target_arch = "wasm32")]
 use wasm_bindgen::{JsCast, prelude::*};
+#[cfg(target_arch = "wasm32")]
 use wasm_bindgen_futures::JsFuture;
 
 gpui_kit::assets::icon_assets!(
@@ -108,35 +114,70 @@ gpui_kit::assets::icon_assets!(
     ]
 );
 
+#[cfg(target_arch = "wasm32")]
 thread_local! {
     static HANDLE:RefCell<Option<ApplicationHandle>>=const{RefCell::new(None)};
 }
+#[cfg(target_arch = "wasm32")]
 #[wasm_bindgen(start)]
 pub fn start() {
     gpui_kit::platform::web_init();
     let app = gpui_kit::platform::single_threaded_web().with_assets(StudioAssets);
-    let handle = app.run_embedded(|cx| {
-        gpui_kit::init(cx);
-        cx.text_system()
-            .add_fonts(vec![
-                Cow::Borrowed(include_bytes!("fonts/Inter-Regular.ttf").as_slice()),
-                Cow::Borrowed(include_bytes!("fonts/JetBrainsMono-Regular.ttf").as_slice()),
-                Cow::Borrowed(include_bytes!("fonts/IBMPlexSans-Regular.ttf").as_slice()),
-            ])
-            .expect("Bundled fonts");
-        Theme::change(ThemeMode::Dark, None, cx);
-        Theme::update(cx, |t| {
-            t.font_family = "Inter Variable".into();
-            t.mono_font_family = "JetBrains Mono".into();
-            t.mono_font_size = px(13.);
-        });
-        gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| Studio::new(window, cx))
-        })
-        .detach_and_log_err(cx);
-        cx.activate(true);
-    });
+    let handle = app.run_embedded(initialize);
     HANDLE.with(|h| *h.borrow_mut() = Some(handle));
+}
+
+#[cfg(feature = "desktop")]
+pub fn start_desktop() {
+    gpui_kit::application().with_assets(StudioAssets).run(|cx| {
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
+        initialize(cx);
+    });
+}
+
+fn initialize(cx: &mut App) {
+    gpui_kit::init(cx);
+    cx.text_system()
+        .add_fonts(vec![
+            Cow::Borrowed(include_bytes!("fonts/Inter-Regular.ttf").as_slice()),
+            Cow::Borrowed(include_bytes!("fonts/JetBrainsMono-Regular.ttf").as_slice()),
+            Cow::Borrowed(include_bytes!("fonts/IBMPlexSans-Regular.ttf").as_slice()),
+        ])
+        .expect("Bundled fonts");
+    Theme::change(ThemeMode::Dark, None, cx);
+    Theme::update(cx, |t| {
+        t.font_family = "Inter Variable".into();
+        t.mono_font_family = "JetBrains Mono".into();
+        t.mono_font_size = px(13.);
+    });
+    let options = WindowOptions {
+        app_id: Some("io.github.friendly_business_machines.BlStudio".into()),
+        ..Default::default()
+    };
+    gpui_kit::open_window(options, cx, |window, cx| {
+        let studio = cx.new(|cx| Studio::new(window, cx));
+        #[cfg(feature = "desktop")]
+        {
+            window.set_window_title("BL Studio");
+            let weak = studio.downgrade();
+            window.on_window_should_close(cx, move |_, cx| {
+                let Some(entity) = weak.upgrade() else {
+                    return true;
+                };
+                let s = entity.read(cx);
+                !s.project.files.iter().any(|file| s.git.dirty(file))
+                    || platform::confirm("Close BL Studio and discard unsaved changes?")
+            });
+        }
+        studio
+    })
+    .detach_and_log_err(cx);
+    cx.activate(true);
 }
 
 #[derive(Clone)]
@@ -333,11 +374,14 @@ impl Studio {
             cx.notify();
         })
         .detach();
-        let width = browser::window()
+        #[cfg(target_arch = "wasm32")]
+        let width = platform::window()
             .inner_width()
             .ok()
             .and_then(|v| v.as_f64())
             .unwrap_or(1280.);
+        #[cfg(feature = "desktop")]
+        let width = f32::from(window.viewport_size().width);
         let mut s = Self {
             project,
             group,
@@ -504,7 +548,7 @@ impl Studio {
             self.message = if self.project.files.iter().any(|f| self.git.dirty(f)) {
                 "Unsaved changes"
             } else {
-                "Saved on server"
+                "Saved"
             }
             .into();
         }

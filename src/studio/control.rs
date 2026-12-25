@@ -49,11 +49,7 @@ impl Studio {
         let opening = matches!(action, GitAction::Open(_) | GitAction::Import { .. });
         if opening
             && (!self.chats.is_empty() || self.project.files.iter().any(|f| self.git.dirty(f)))
-            && !browser::window()
-                .confirm_with_message(
-                    "Switch projects and discard unsaved changes and chat history?",
-                )
-                .unwrap_or(false)
+            && !platform::confirm("Switch projects and discard unsaved changes and chat history?")
         {
             return;
         }
@@ -66,7 +62,7 @@ impl Studio {
         };
         let generation = self.generation;
         cx.spawn_in(w, async move |this, cx| {
-            let result = browser::post::<GitStatus>("/git", req).await;
+            let result = platform::git(req).await;
             let _ = cx.update(|w, cx| {
                 this.update(cx, |s, cx| {
                     if s.generation != generation {
@@ -97,11 +93,11 @@ impl Studio {
                                         .iter()
                                         .map(|f| (f.path.clone(), f.text.clone()))
                                         .collect();
-                                    s.message = "Server workspace".into();
+                                    s.message = "Workspace opened".into();
                                 }
                                 GitAction::Save { path, text, .. } => {
                                     s.git.originals.insert(path.clone(), text);
-                                    s.message = format!("Saved {path} on server");
+                                    s.message = format!("Saved {path}");
                                 }
                                 GitAction::Diff { .. } => s.popup = Some(Popup::Diff),
                                 GitAction::Commit { .. } => {
@@ -247,7 +243,7 @@ impl Studio {
                 div()
                     .p(px(14.))
                     .text_color(rgb(MUTED))
-                    .child("No changes on server"),
+                    .child("No saved changes"),
             );
         }
         panel

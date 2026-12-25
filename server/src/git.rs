@@ -140,28 +140,43 @@ pub fn snapshot(data: &Path, user: &str, workspace: String) -> Result<Vec<(Strin
 }
 
 impl Repo {
+    // Called only by the desktop service after an explicit folder selection.
+    pub(super) fn local(workspace: String) -> Result<Self> {
+        let root = PathBuf::from(&workspace);
+        if !root.is_absolute()
+            || root.canonicalize().map_err(io_error)? != root
+            || !root.join(".git").exists()
+        {
+            return Err("Choose the root of a trusted Git repository.".into());
+        }
+        Ok(Self { root, workspace })
+    }
+
     fn git(&self, args: &[&str]) -> Result<String> {
-        let user = self.workspace.split_once('/').unwrap().0;
-        let output = Command::new("git")
+        let mut command = Command::new("git");
+        command
             .current_dir(&self.root)
             .env_remove("GIT_DIR")
             .env_remove("GIT_WORK_TREE")
             .env_remove("GIT_INDEX_FILE")
             .env("GIT_TERMINAL_PROMPT", "0")
-            .env("GIT_CONFIG_GLOBAL", "/dev/null")
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .args([
-                "--literal-pathspecs",
-                "-c",
-                "core.hooksPath=/dev/null",
-                "-c",
-                &format!("user.name={user}"),
-                "-c",
-                &format!("user.email={user}@bl-studio.invalid"),
-            ])
-            .args(args)
-            .output()
-            .map_err(io_error)?;
+            .arg("--literal-pathspecs");
+        // Only direct desktop checkouts use the user's Git identity and configuration.
+        if !Path::new(&self.workspace).is_absolute() {
+            let user = self.workspace.split_once('/').unwrap().0;
+            command
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .args([
+                    "-c",
+                    "core.hooksPath=/dev/null",
+                    "-c",
+                    &format!("user.name={user}"),
+                    "-c",
+                    &format!("user.email={user}@bl-studio.invalid"),
+                ]);
+        }
+        let output = command.args(args).output().map_err(io_error)?;
         if !output.status.success()
             && !(args.contains(&"--no-index") && output.status.code() == Some(1))
         {
@@ -208,7 +223,7 @@ impl Repo {
         Ok(full)
     }
 
-    fn files(&self) -> Result<Vec<(String, String)>> {
+    pub(super) fn files(&self) -> Result<Vec<(String, String)>> {
         let paths = self.git(&[
             "ls-files",
             "-z",
@@ -265,7 +280,7 @@ impl Repo {
         Ok(())
     }
 
-    fn run(&self, action: GitAction) -> Result<GitStatus> {
+    pub(super) fn run(&self, action: GitAction) -> Result<GitStatus> {
         use GitAction::*;
         let mut status = GitStatus {
             workspace: self.workspace.clone(),

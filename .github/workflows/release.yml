@@ -1,0 +1,131 @@
+name: Release
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      number: ${{ steps.read.outputs.number }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - id: read
+        run: |
+          version=$(scripts/release/version.py)
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then scripts/release/version.py "$GITHUB_REF_NAME"; fi
+          echo "number=$version" >> "$GITHUB_OUTPUT"
+  checks:
+    uses: ./.github/workflows/ci.yml
+  web:
+    needs: version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@v5.7.0
+      - run: rustup target add wasm32-unknown-unknown
+      - name: Build pinned GPUI site
+        run: |
+          archive=wasm-bindgen-0.2.131-x86_64-unknown-linux-musl.tar.gz
+          curl -fLSs --retry 3 -O "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.131/$archive"
+          echo "98086fb6ceb07d67906c476c7d1ea86fa1a0c6b8ccf5d1023acdaf7088fec862  $archive" | sha256sum -c
+          mkdir -p target/tools/bin
+          tar -xzf "$archive" -C target/tools/bin --strip-components 1 "${archive%.tar.gz}/wasm-bindgen"
+          mise exec -- ./build.sh --gpui-only
+          tar -czf site.tar.gz -C dist index.html studio.js studio_bg.wasm mark.svg LICENSE-LUCIDE OFL.txt
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: site
+          path: site.tar.gz
+          retention-days: 3
+  linux:
+    needs: [version, web]
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: site
+      - name: Set up native builds
+        run: |
+          rust=$(python3 -c 'import tomllib; print(tomllib.load(open("mise.toml","rb"))["tools"]["rust"]["version"])')
+          rustup toolchain install "$rust" --profile minimal
+          echo "RUSTUP_TOOLCHAIN=$rust" >> "$GITHUB_ENV"
+          sudo apt-get update
+          sudo apt-get install -y flatpak libxkbcommon-x11-dev libfontconfig1-dev libwayland-dev libxcb1-dev
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user --noninteractive -y flathub org.freedesktop.Sdk//25.08
+      - name: Test standalone archive and image
+        run: |
+          mkdir dist extracted
+          tar -xzf site.tar.gz -C dist
+          cargo build --release --locked --manifest-path server/Cargo.toml --no-default-features --features embedded
+          scripts/release/archive.sh
+          tar -xzf target/downloads/*.tar.gz --strip-components 1 -C extracted
+          scripts/release/test-server.py extracted/bl-studio-server
+          docker build -f deploy/Dockerfile -t bl-studio:test extracted
+          scripts/release/container-test.sh bl-studio:test
+      - name: Build and test Flatpak
+        run: |
+          cargo build --release --locked --features desktop --bin bl-studio
+          scripts/release/flatpak.sh
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: downloads-${{ matrix.runner }}
+          path: target/downloads/*
+          if-no-files-found: error
+  draft:
+    if: github.ref_type == 'tag' && github.event_name == 'push'
+    needs: [version, checks, linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: downloads-*
+          merge-multiple: true
+          path: downloads
+      - name: Check the complete release set
+        working-directory: downloads
+        env:
+          VERSION: ${{ needs.version.outputs.number }}
+        run: |
+          for arch in x86_64 aarch64; do
+            test -s "bl-studio-$VERSION-linux-$arch.flatpak"
+            test -s "bl-studio-server-$VERSION-linux-$arch.tar.gz"
+          done
+          sha256sum *.flatpak *.tar.gz > SHA256SUMS
+      - uses: actions/attest-build-provenance@v4.2.2
+        with:
+          subject-checksums: downloads/SHA256SUMS
+      - name: Create a draft for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.number }}
+        run: |
+          flags=()
+          if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease --latest=false); fi
+          gh release create "$GITHUB_REF_NAME" downloads/* --repo "$GITHUB_REPOSITORY" \
+            --title "BL Studio $VERSION" --draft --verify-tag --generate-notes "${flags[@]}" \
+            --notes "Linux desktop Flatpaks and standalone servers for x86-64 and ARM64.
+
+          [Installation and limitations](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/releases.md)
+
+          Container published after release approval at ghcr.io/$GITHUB_REPOSITORY:$VERSION"

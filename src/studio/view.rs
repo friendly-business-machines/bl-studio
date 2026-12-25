@@ -515,11 +515,11 @@ impl Studio {
         }
         panel
     }
-    fn popup(&self, p: Popup, cx: &mut Context<Self>) -> Div {
+    fn popup(&self, p: Popup, width: f32, cx: &mut Context<Self>) -> Div {
         use Popup::*;
         let mut items: Vec<(I, String, Cmd)> = vec![];
         let title = match p {
-            Bar(menu) => return self.dropdown(menu, cx),
+            Bar(menu) => return self.dropdown(menu, width, cx),
             Revision => {
                 for rev in crate::revision::Revision::SUPPORTED {
                     let name = if rev == crate::revision::Revision::Current {
@@ -546,10 +546,19 @@ impl Studio {
                 items.push((I::Plus, "New project…".into(), Cmd::CreateProject));
                 items.push((
                     I::FolderOpen,
-                    "Import project folder…".into(),
+                    if cfg!(feature = "desktop") {
+                        "Open Git folder…"
+                    } else {
+                        "Import project folder…"
+                    }
+                    .into(),
                     Cmd::Open(true),
                 ));
-                "Server projects"
+                if cfg!(feature = "desktop") {
+                    "Local projects"
+                } else {
+                    "Server projects"
+                }
             }
             Export => {
                 items.extend([
@@ -598,7 +607,7 @@ impl Studio {
             }
             Review => "Review agent changes",
             Diff => "Git diff",
-            Help => "BL Studio · GPUI",
+            Help => concat!("BL Studio · GPUI · ", env!("CARGO_PKG_VERSION")),
         };
         let mut body = col()
             .w(px(if p == Diff {
@@ -1004,7 +1013,7 @@ impl Render for Studio {
                         .text_color(rgb(PURPLE)),
                 )
                 .child("BL Studio")
-                .when(self.git.busy, |d| d.child("Opening server workspace…"))
+                .when(self.git.busy, |d| d.child("Opening workspace…"))
                 .when(!self.git.busy, |d| {
                     d.child(self.git.error.clone()).child(primary(
                         cx,
@@ -1225,6 +1234,6 @@ impl Render for Studio {
             .child(self.header(width, cx))
             .child(main)
             .child(status)
-            .when_some(self.popup, |d, p| d.child(self.popup(p, cx)))
+            .when_some(self.popup, |d, p| d.child(self.popup(p, width, cx)))
     }
 }

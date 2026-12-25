@@ -14,5 +14,5 @@ if [ "${1:-}" != "--gpui-only" ]; then
     cargo build --locked --lib --release --no-default-features --target wasm32-unknown-unknown
     bundle dist/classic
 fi
-cargo rustc --locked --release --lib --target wasm32-unknown-unknown -- -C link-arg=-zstack-size=8388608
+cargo rustc --locked --features gpui --release --lib --target wasm32-unknown-unknown -- -C link-arg=-zstack-size=8388608
 bundle dist

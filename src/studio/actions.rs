@@ -87,8 +87,43 @@ impl Studio {
         }
         results
     }
+    #[cfg(feature = "desktop")]
+    fn picker(&mut self, folder: bool, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(path) = platform::pick(folder) else {
+            return;
+        };
+        if folder {
+            if let Some(name) = path.to_str() {
+                self.git_action(GitAction::Open(name.to_owned()), w, cx);
+            }
+            return;
+        }
+        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+            return;
+        };
+        if !(name.ends_with(".bl") || name == "blkit.toml")
+            || !crate::model::valid_path(name)
+            || self.project.files.iter().any(|f| f.path == name)
+        {
+            self.message = "Choose a new .bl file or blkit.toml".into();
+            return;
+        }
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            self.message = "Cannot read this file".into();
+            return;
+        };
+        self.checkpoint();
+        self.project.files.push(crate::model::File {
+            path: name.into(),
+            text,
+        });
+        self.switch(self.project.files.len() - 1, w, cx);
+        self.refresh(w, cx, true);
+    }
+
+    #[cfg(target_arch = "wasm32")]
     fn picker(&self, folder: bool, w: &mut Window, cx: &mut Context<Self>) {
-        let input = browser::document()
+        let input = platform::document()
             .get_element_by_id(if folder { "folder" } else { "open" })
             .unwrap()
             .unchecked_into::<web_sys::HtmlInputElement>();
@@ -103,7 +138,7 @@ impl Studio {
                 return;
             }
             let Some(files) = input.files() else { return };
-            let project = browser::read_files(files, folder).await;
+            let project = platform::read_files(files, folder).await;
             let _ = cx.update(|w, cx| {
                 this.update(cx, |s, cx| {
                     let Some(project) = project.ok().filter(|p| !p.files.is_empty()) else {
@@ -112,7 +147,7 @@ impl Studio {
                         return;
                     };
                     if folder {
-                        if let Ok(Some(name)) = browser::window().prompt_with_message_and_default(
+                        if let Some(name) = platform::prompt(
                             "Upload this folder’s BL files to a new server project",
                             &project.name,
                         ) {
@@ -260,9 +295,7 @@ impl Studio {
                 );
             }
             CreateProject => {
-                if let Ok(Some(name)) = browser::window()
-                    .prompt_with_message_and_default("New server project", "my-project")
-                {
+                if let Some(name) = platform::prompt("New project", "my-project") {
                     let text = "namespace workflow;\nversion \"1.0\";\n\nstart_event start {}\nend_event done {}\n\nprocess workflow {\n  flow start -> done;\n}\n";
                     let files = vec![
                         ("processes/workflow.bl".to_owned(), text.into()),
@@ -276,13 +309,10 @@ impl Studio {
                 let index = self.git.status.index.clone();
                 if message.is_empty() || index.is_empty() {
                     self.git.error = "Stage files and enter a commit message first.".into();
-                } else if browser::window()
-                    .confirm_with_message(&format!(
-                        "Commit all staged changes on {}?\n\n{message}",
-                        self.git.status.branch
-                    ))
-                    .unwrap_or(false)
-                {
+                } else if platform::confirm(&format!(
+                    "Commit all staged changes on {}?\n\n{message}",
+                    self.git.status.branch
+                )) {
                     self.git_action(GitAction::Commit { message, index }, w, cx);
                 }
             }
@@ -357,11 +387,9 @@ impl Studio {
             }
             Open(folder) => self.picker(folder, w, cx),
             New => {
-                if let Ok(Some(path)) = browser::window()
-                    .prompt_with_message_and_default("New BL file", "processes/workflow.bl")
-                {
+                if let Some(path) = platform::prompt("New BL file", "processes/workflow.bl") {
                     let id = base(&path).trim_end_matches(".bl").replace('-', "_");
-                    if browser::valid_path(&path)
+                    if crate::model::valid_path(&path)
                         && path.ends_with(".bl")
                         && identifier(&id)
                         && !self.project.files.iter().any(|f| f.path == path)
@@ -383,7 +411,7 @@ impl Studio {
                 if !self
                     .project
                     .archive()
-                    .is_ok_and(|d| browser::download(&format!("{}.zip", self.project.name), &d))
+                    .is_ok_and(|d| platform::download(&format!("{}.zip", self.project.name), &d))
                 {
                     self.message = "Export failed".into();
                 }

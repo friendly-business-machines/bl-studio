@@ -88,7 +88,7 @@ impl Studio {
                 // Dropping the panel or selecting a step cancels the timer.
                 panel.playback = Some(cx.spawn(async move |this, cx| {
                     loop {
-                        browser::delay(1350).await;
+                        platform::delay(1350).await;
                         let more = this.update(cx, |studio, cx| {
                             let Some(sim) = studio.group.sim.as_mut() else {
                                 return false;
@@ -192,7 +192,7 @@ impl Studio {
         let process = &self.group.idx.processes[self.group.process].name;
         let status = if setup {
             div().text_color(rgb(MUTED)).child(
-                "Try example values against your current edits. This run stays in the browser.",
+                "Try example values against your current edits. This run stays on your device.",
             )
         } else {
             let (title, color) = if pending {

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=BL Studio
+Comment=Edit and simulate BLKit processes
+Icon=io.github.friendly_business_machines.BlStudio
+Exec=bl-studio
+Terminal=false
+Categories=Development;IDE;

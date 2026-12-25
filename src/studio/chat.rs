@@ -76,7 +76,7 @@ impl Studio {
         self.pending = Some(i);
         cx.notify();
         cx.spawn_in(w, async move |this, cx| {
-            let result = browser::post::<Reply>("/agent", req).await;
+            let result = platform::agent(req).await;
             let _ = this.update(cx, |s, cx| {
                 if s.generation != generation {
                     return;

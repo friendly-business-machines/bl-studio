@@ -128,10 +128,20 @@ pub async fn handle(
     Json(req): Json<JobRequest>,
 ) -> Result<Json<JobList>, Failure> {
     let (user, state) = bridge.session(&headers)?;
-    let workspace = req.workspace;
-    if !workspace.starts_with(&format!("{user}/")) {
+    if !req.workspace.starts_with(&format!("{user}/")) {
         return Err((StatusCode::CONFLICT, "Reload your workspace.".into()));
     }
+    dispatch(state, req, move |id| git::snapshot(&bridge.data, &user, id))
+        .await
+        .map(Json)
+}
+
+pub(super) async fn dispatch(
+    state: Arc<crate::User>,
+    req: JobRequest,
+    snapshot: impl FnOnce(String) -> Result<Files, String> + Send + 'static,
+) -> Result<JobList, Failure> {
+    let workspace = req.workspace;
     let jobs = state.jobs.clone();
     if let JobAction::Start(kind) = req.action {
         if kind == JobKind::Compile && compiler().is_none() {
@@ -143,7 +153,7 @@ pub async fn handle(
                 .git
                 .lock()
                 .map_err(|_| failed("Workspace unavailable."))?;
-            git::snapshot(&bridge.data, &user, id).map_err(|e| failed(&e))
+            snapshot(id).map_err(|e| failed(&e))
         })
         .await
         .map_err(|_| failed("Cannot snapshot project."))??;
@@ -156,7 +166,7 @@ pub async fn handle(
         }
     }
     let view = jobs.lock().unwrap().view(&workspace, req.action)?;
-    Ok(Json(view))
+    Ok(view)
 }
 
 async fn drain(jobs: Arc<Mutex<Queue>>) {

@@ -6,6 +6,13 @@ use std::{
     ops::Range,
 };
 
+pub fn valid_path(path: &str) -> bool {
+    !path.contains(['\\', ':'])
+        && path
+            .split('/')
+            .all(|s| !s.is_empty() && !s.starts_with('.') && s != "target")
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct File {
     pub path: String,

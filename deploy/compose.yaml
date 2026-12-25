@@ -1,0 +1,14 @@
+services:
+  studio:
+    image: ghcr.io/friendly-business-machines/bl-studio:${BL_STUDIO_VERSION:?Set BL_STUDIO_VERSION}
+    restart: unless-stopped
+    environment:
+      BL_STUDIO_ORIGIN: ${BL_STUDIO_ORIGIN:?Set the public HTTPS origin}
+    volumes:
+      - workspaces:/var/lib/bl-studio
+    ports:
+      - "127.0.0.1:8080:8080"
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  workspaces:

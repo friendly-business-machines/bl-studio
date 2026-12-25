@@ -1,0 +1,20 @@
+[Unit]
+Description=BL Studio
+After=network.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=bl-studio
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/bl-studio
+EnvironmentFile=/etc/bl-studio.env
+ExecStart=/usr/local/bin/bl-studio-server
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

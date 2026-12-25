@@ -1,0 +1,29 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main, 'feature/**']
+    paths-ignore: ['**.md', 'openspec/changes/archive/**']
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@v5.7.0
+      - run: rustup target add wasm32-unknown-unknown
+      - name: Check release version and reject a wrong tag
+        run: |
+          scripts/release/version.py
+          if scripts/release/version.py v0.0.0-invalid; then exit 1; fi
+      - run: rustup component add rustfmt clippy
+      - run: mise run check
+      - name: Check native workbench
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-x11-dev libfontconfig1-dev libwayland-dev libxcb1-dev
+          cargo clippy --locked --features desktop --bin bl-studio -- -D warnings

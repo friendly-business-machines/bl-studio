@@ -1,0 +1,56 @@
+name: Publish container
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+  packages: write
+env:
+  IMAGE: ghcr.io/friendly-business-machines/bl-studio
+  TAG: ${{ github.event.release.tag_name }}
+jobs:
+  image:
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+      - name: Verify server archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(scripts/release/version.py "$TAG")
+          archive="bl-studio-server-$version-linux-$(uname -m).tar.gz"
+          gh release download "$TAG" -p "$archive" -p SHA256SUMS
+          grep -F "  $archive" SHA256SUMS | sha256sum -c -
+          mkdir extracted
+          tar -xzf "$archive" -C extracted --strip-components 1
+      - name: Test native image
+        run: |
+          docker build -f deploy/Dockerfile --label "org.opencontainers.image.version=${TAG#v}" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" -t bl-studio:test extracted
+          scripts/release/container-test.sh bl-studio:test
+      - name: Upload tested image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          ref="$IMAGE:build-$GITHUB_RUN_ID-$(uname -m)"
+          docker tag bl-studio:test "$ref"
+          docker push "$ref"
+  manifest:
+    needs: image
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Publish the versioned multi-platform image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create -t "$IMAGE:${TAG#v}" \
+            "$IMAGE:build-$GITHUB_RUN_ID-x86_64" "$IMAGE:build-$GITHUB_RUN_ID-aarch64"
+          docker buildx imagetools inspect "$IMAGE:${TAG#v}"

@@ -48,12 +48,7 @@ pub fn download(path: &str, data: &[u8]) -> bool {
     }
     true
 }
-pub fn valid_path(path: &str) -> bool {
-    !path.contains(['\\', ':'])
-        && path
-            .split('/')
-            .all(|s| !s.is_empty() && !s.starts_with('.') && s != "target")
-}
+pub use crate::model::valid_path;
 pub async fn read_files(files: web_sys::FileList, folder: bool) -> Result<Project, JsValue> {
     let mut loaded = vec![];
     let mut name = String::new();
@@ -131,4 +126,31 @@ pub async fn delay(ms: i32) {
         let _ = window().set_timeout_with_callback_and_timeout_and_arguments_0(&done, ms);
     });
     let _ = JsFuture::from(wait).await;
+}
+
+#[cfg(feature = "gpui")]
+pub fn prompt(message: &str, default: &str) -> Option<String> {
+    window()
+        .prompt_with_message_and_default(message, default)
+        .ok()
+        .flatten()
+}
+#[cfg(feature = "gpui")]
+pub fn confirm(message: &str) -> bool {
+    window().confirm_with_message(message).unwrap_or(false)
+}
+#[cfg(feature = "gpui")]
+use crate::protocol::*;
+
+#[cfg(feature = "gpui")]
+pub async fn git(req: GitRequest) -> Result<GitStatus, String> {
+    post("/git", req).await
+}
+#[cfg(feature = "gpui")]
+pub async fn agent(req: AgentRequest) -> Result<Reply, String> {
+    post("/agent", req).await
+}
+#[cfg(feature = "gpui")]
+pub async fn jobs(req: JobRequest) -> Result<JobList, String> {
+    post("/jobs", req).await
 }

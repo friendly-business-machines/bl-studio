@@ -2,7 +2,7 @@
 
 [Back to BL Studio](../README.md) · [Run locally](#development-preview) · [Deploy](#server-deployment) · [Edit a project](#editing) · [Agent setup](#agent-chats) · [Jobs](#jobs)
 
-BL Studio is a Rust and WebAssembly editor for [BLKit experiment-01](https://github.com/friendly-business-machines/blkit/tree/experiment-01). The GPUI frontend uses GPUI Kit’s code editor and input controls, a custom BL syntax highlighter and a GPUI drawing surface for the process diagram.
+BL Studio is a native Linux and WebAssembly editor written in Rust for [BLKit experiment-01](https://github.com/friendly-business-machines/blkit/tree/experiment-01). The GPUI frontend uses GPUI Kit’s code editor and input controls, a custom BL syntax highlighter and a GPUI drawing surface for the process diagram.
 
 ## Hosted web app
 
@@ -39,7 +39,7 @@ blkit = "0.1.0"
 build_target = "crate"
 ```
 
-Both the editor and server use [the same resolver](../src/revision.rs). An unsupported pin or package version produces a diagnostic. Without a manifest the editor uses the current snapshot for source checks. Jobs need a manifest, which the revision picker can create. To roll the window forward, update both Cargo manifests and lockfiles, the shared resolver, and the compatibility tests. No project can request a runtime compiler download. Cargo fetches the pinned crates when building Studio. A native desktop UI has yet to be packaged.
+Both the editor and server use [the same resolver](../src/revision.rs). An unsupported pin or package version produces a diagnostic. Without a manifest the editor uses the current snapshot for source checks. Jobs need a manifest, which the revision picker can create. To roll the window forward, update both Cargo manifests and lockfiles, the shared resolver, and the compatibility tests. No project can request a runtime compiler download. Cargo fetches the pinned crates when building Studio. The [Linux Flatpak](releases.md#desktop) includes the same revision window.
 
 ### Jobs
 
@@ -55,7 +55,7 @@ For trusted development only, set `BL_STUDIO_BUILD_RUNNER="$PWD/scripts/compile-
 
 ### Server deployment
 
-Build the app as described below. Run one backend process on a Linux server with Git installed and a persistent, private, case-sensitive data directory outside the static site. Keep the build tree in place since the server locates `dist/` relative to its build-time manifest directory.
+For a [release installation](releases.md#server), use the embedded executable or container. For a development checkout, build the app as described below. Run one backend process on a Linux server with Git installed and a persistent, private, case-sensitive data directory outside the static site. The development build locates `dist/` relative to its build-time manifest directory.
 
 ```sh
 export BL_STUDIO_ORIGIN=https://studio.example.org
@@ -186,7 +186,7 @@ cargo test --manifest-path server/Cargo.toml --locked
 cargo fmt --check
 cargo fmt --manifest-path server/Cargo.toml --check
 cargo clippy --locked --all-targets -- -D warnings
-cargo clippy --locked --release --target wasm32-unknown-unknown -- -D warnings
+cargo clippy --locked --release --target wasm32-unknown-unknown --features gpui -- -D warnings
 cargo clippy --locked --release --target wasm32-unknown-unknown --no-default-features -- -D warnings
 cargo clippy --manifest-path server/Cargo.toml --locked --all-targets -- -D warnings
 ```
