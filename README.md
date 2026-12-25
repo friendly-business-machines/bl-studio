@@ -46,7 +46,7 @@ Click **Simulate** and try the same order with and without priority. The diagram
 
 **File → New project** gives you a start event, an end event, and a flow between them. Insert a task on the flow, connect another step, or add a decision in Source. BLKit checks your edits as you work.
 
-Already have a project? **File → Open Git folder** edits a local checkout on Linux. In the browser, **File → Import project folder** brings your `.bl` files and `blkit.toml` into a new server repository. Use [project search](docs/search.png) to trace a decision across files, then jump straight to the matching line.
+Already have a project? **File → Open Git folder** edits a local checkout on Linux, Windows or macOS. In the browser, **File → Import project folder** brings your `.bl` files and `blkit.toml` into a new server repository. Use [project search](docs/search.png) to trace a decision across files, then jump straight to the matching line.
 
 Keep the process diagram in one editor group and the source or an agent chat in another. [Split the workspace](docs/guide.md#split-editors) from the View menu or drag a tab to an edge.
 
@@ -72,9 +72,9 @@ Agents are optional. [Configure a provider](docs/guide.md#agent-chats) to use Op
 
 ## Try BL Studio
 
-[Install the Linux Flatpak](docs/releases.md#desktop), [run the development preview](docs/guide.md#development-preview) to open the order service shown above, or [host Studio for multiple users](docs/guide.md#server-deployment). Hosted users need only a browser. The server stores each account’s projects and runs Git and BLKit.
+[Install the desktop app](docs/releases.md#desktop), [run the development preview](docs/guide.md#development-preview) to open the order service shown above, or [host Studio for multiple users](docs/guide.md#server-deployment). Hosted users need only a browser. The server stores each account’s projects and runs Git and BLKit.
 
-BL Studio is a **Rust, GPUI, and WebAssembly prototype** built alongside BLKit’s `experiment-01` branch. It currently supports [two pinned snapshots](docs/guide.md#blkit-compatibility). Native compilation requires a configured build runner.
+BL Studio is a **Rust, GPUI, and WebAssembly prototype** built alongside BLKit’s `experiment-01` branch. It currently supports [two pinned snapshots](docs/guide.md#blkit-compatibility). Compile with local Rust on desktop or an isolated build runner on the server.
 
 ## Licence
 

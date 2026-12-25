@@ -1,6 +1,6 @@
 [package]
 name = "bl-studio"
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
@@ -8,7 +8,7 @@ publish = false
 [features]
 default = []
 gpui = ["dep:gpui-kit"]
-desktop = ["dep:gpui-kit", "dep:tokio", "dep:bl-studio-server"]
+desktop = ["dep:rfd", "dep:dirs", "dep:gpui-kit", "dep:tokio", "dep:bl-studio-server"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -40,8 +40,10 @@ debug = 0
 [profile.release]
 opt-level = "s"
 
-[target.'cfg(target_os = "linux")'.dependencies]
+[target.'cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))'.dependencies]
 gpui-kit = { version = "=1.1.0", optional = true, default-features = false, features = ["gpui-pre", "component", "assets", "x11"] }
+rfd = { version = "0.17", optional = true }
+dirs = { version = "6", optional = true }
 bl-studio-server = { path = "server", optional = true }
 tokio = { version = "1", features = ["rt-multi-thread"], optional = true }
 

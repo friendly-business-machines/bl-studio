@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+if [ -f /usr/lib/sdk/rust-stable/enable.sh ]; then
+    . /usr/lib/sdk/rust-stable/enable.sh
+fi
+export CARGO_HOME="${XDG_CACHE_HOME:-$HOME/.cache}/bl-studio/cargo"
+exec /app/libexec/bl-studio "$@"

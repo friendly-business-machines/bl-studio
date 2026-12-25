@@ -1,0 +1,27 @@
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="BL Studio" Language="1033" Version="$(var.Version)"
+           Manufacturer="Friendly Business Machines" UpgradeCode="7654F3EB-5327-417E-8B79-9ECC82AB03E9">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" Platform="x64"/>
+    <MajorUpgrade DowngradeErrorMessage="A newer BL Studio is already installed."/>
+    <MediaTemplate EmbedCab="yes"/>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="INSTALLDIR" Name="BL Studio">
+          <Component Id="Studio" Guid="2E44D680-1683-47C8-A722-665719F9827C" Win64="yes">
+            <File Id="App" Source="target\release\bl-studio.exe"/>
+            <File Id="License" Source="LICENSE"/>
+            <File Id="Icons" Source="src\studio\LICENSE-LUCIDE"/>
+            <File Id="Fonts" Source="src\studio\fonts\OFL.txt"/>
+            <File Id="Notices" Source="target\THIRD-PARTY-NOTICES"/>
+            <Shortcut Id="Launch" Directory="ProgramMenuFolder" Name="BL Studio" Target="[#App]" WorkingDirectory="INSTALLDIR"/>
+            <RemoveFolder Id="CleanInstall" Directory="INSTALLDIR" On="uninstall"/>
+            <RegistryValue Root="HKCU" Key="Software\Friendly Business Machines\BL Studio" Name="Version"
+                           Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+          </Component>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder"/>
+    </Directory>
+    <Feature Id="Main" Level="1"><ComponentRef Id="Studio"/></Feature>
+  </Product>
+</Wix>

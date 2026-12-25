@@ -73,8 +73,12 @@ jobs:
           scripts/release/archive.sh
           tar -xzf target/downloads/*.tar.gz --strip-components 1 -C extracted
           scripts/release/test-server.py extracted/bl-studio-server
-          docker build -f deploy/Dockerfile -t bl-studio:test extracted
-          scripts/release/container-test.sh bl-studio:test
+          version=$(scripts/release/version.py)
+          image="ghcr.io/$GITHUB_REPOSITORY:$version"
+          docker build -f deploy/Dockerfile --label "org.opencontainers.image.version=$version" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image" extracted
+          scripts/release/container-test.sh "$image"
+          docker save "$image" | gzip -1 > "target/downloads/bl-studio-container-$version-linux-$(uname -m).tar.gz"
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: downloads-server-${{ matrix.runner }}
@@ -99,19 +103,65 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y flatpak libxkbcommon-x11-dev libfontconfig1-dev libwayland-dev libxcb1-dev
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install --user --noninteractive -y flathub org.freedesktop.Sdk//25.08
+          flatpak install --user --noninteractive -y flathub org.freedesktop.Sdk//25.08 org.freedesktop.Sdk.Extension.rust-stable//25.08
       - name: Build and test Flatpak
         run: |
           cargo build --release --locked --features desktop --bin bl-studio
-          scripts/release/flatpak.sh
+          CHECK_OPTIONAL_TOOLS=1 scripts/release/flatpak.sh
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: downloads-desktop-${{ matrix.runner }}
           path: target/downloads/*
           if-no-files-found: error
+  installers:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.version.outputs.number }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Build native desktop and test local services
+        shell: bash
+        run: |
+          rust=$(python -c 'import tomllib; print(tomllib.load(open("mise.toml","rb"))["tools"]["rust"]["version"])')
+          rustup toolchain install "$rust" --profile minimal
+          export RUSTUP_TOOLCHAIN="$rust"
+          cargo build --release --locked --features desktop --bin bl-studio
+          cargo test --locked --features desktop --lib --release native::tests
+          cargo test --locked --manifest-path server/Cargo.toml --target-dir target --release local::tests
+      - name: Create and check disk image
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ github.ref_type == 'tag' && secrets.APPLE_CERTIFICATE_BASE64 || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ github.ref_type == 'tag' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ github.ref_type == 'tag' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ github.ref_type == 'tag' && secrets.APPLE_ID || '' }}
+          APPLE_APP_PASSWORD: ${{ github.ref_type == 'tag' && secrets.APPLE_APP_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ github.ref_type == 'tag' && secrets.APPLE_TEAM_ID || '' }}
+        run: bash scripts/release/macos.sh
+      - name: Create and check Windows installer
+        if: runner.os == 'Windows'
+        env:
+          WINDOWS_CERTIFICATE_BASE64: ${{ github.ref_type == 'tag' && secrets.WINDOWS_CERTIFICATE_BASE64 || '' }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ github.ref_type == 'tag' && secrets.WINDOWS_CERTIFICATE_PASSWORD || '' }}
+        run: ./scripts/release/windows.ps1
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: downloads-installers-${{ matrix.runner }}
+          path: target/downloads/*
+          if-no-files-found: error
   draft:
     if: github.ref_type == 'tag' && github.event_name == 'push'
-    needs: [version, checks, server, desktop]
+    needs: [version, checks, server, desktop, installers]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -131,8 +181,11 @@ jobs:
           for arch in x86_64 aarch64; do
             test -s "bl-studio-$VERSION-linux-$arch.flatpak"
             test -s "bl-studio-server-$VERSION-linux-$arch.tar.gz"
+            test -s "bl-studio-container-$VERSION-linux-$arch.tar.gz"
+            test -s "bl-studio-$VERSION-macos-$arch.dmg"
           done
-          sha256sum *.flatpak *.tar.gz > SHA256SUMS
+          test -s "bl-studio-$VERSION-windows-x86_64.msi"
+          sha256sum *.flatpak *.tar.gz *.dmg *.msi > SHA256SUMS
       - uses: actions/attest-build-provenance@v4.2.2
         with:
           subject-checksums: downloads/SHA256SUMS
@@ -146,7 +199,7 @@ jobs:
           if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease --latest=false); fi
           gh release create "$GITHUB_REF_NAME" downloads/* --repo "$GITHUB_REPOSITORY" \
             --title "BL Studio $VERSION" --draft --verify-tag --generate-notes "${flags[@]}" \
-            --notes "Linux desktop Flatpaks and standalone servers for x86-64 and ARM64.
+            --notes "Desktop installers for Linux, Windows and macOS. Linux server and container archives for x86-64 and ARM64.
 
           [Installation and limitations](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/releases.md)
 

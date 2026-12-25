@@ -154,6 +154,11 @@ impl Repo {
 
     fn git(&self, args: &[&str]) -> Result<String> {
         let mut command = Command::new("git");
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x08000000);
+        }
         command
             .current_dir(&self.root)
             .env_remove("GIT_DIR")
@@ -164,12 +169,13 @@ impl Repo {
         // Only direct desktop checkouts use the user's Git identity and configuration.
         if !Path::new(&self.workspace).is_absolute() {
             let user = self.workspace.split_once('/').unwrap().0;
+            let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
             command
-                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .env("GIT_CONFIG_GLOBAL", null)
                 .env("GIT_CONFIG_NOSYSTEM", "1")
                 .args([
                     "-c",
-                    "core.hooksPath=/dev/null",
+                    &format!("core.hooksPath={null}"),
                     "-c",
                     &format!("user.name={user}"),
                     "-c",
@@ -331,6 +337,7 @@ impl Repo {
                             "--no-ext-diff",
                             "--no-textconv",
                             "--",
+                            // Git’s --no-index sentinel is the same on Windows.
                             "/dev/null",
                             &path,
                         ]

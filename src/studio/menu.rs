@@ -127,7 +127,11 @@ impl Studio {
                     true,
                 ),
             ],
-            Help => vec![("BL Studio shortcuts", "", Cmd::Help, true)],
+            Help => vec![
+                #[cfg(feature = "desktop")]
+                ("Desktop tools…", "", Cmd::Tools(false), true),
+                ("BL Studio shortcuts", "", Cmd::Help, true),
+            ],
         }
     }
 

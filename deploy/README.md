@@ -15,7 +15,10 @@ Use one instance and one private persistent directory. Choose either method.
   `systemctl enable --now bl-studio`.
 - For Docker Compose set BL_STUDIO_VERSION to the version without the v
   and BL_STUDIO_ORIGIN to the public HTTPS origin in .env alongside
-  compose.yaml. Run `docker compose up -d`. Git is included in the image.
+  compose.yaml. To use the matching downloaded image, run
+  `docker load -i bl-studio-container-VERSION-linux-ARCH.tar.gz` first.
+  Otherwise Compose pulls the same version from GHCR.
+  Run `docker compose up -d`. Git is included in the image.
   Keep the same Compose project name and its workspaces volume across upgrades.
 
 Configure Caddy on the host using Caddyfile.example with your own domain,

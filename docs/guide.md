@@ -2,7 +2,7 @@
 
 [Back to BL Studio](../README.md) · [Run locally](#development-preview) · [Deploy](#server-deployment) · [Edit a project](#editing) · [Agent setup](#agent-chats) · [Jobs](#jobs)
 
-BL Studio is a native Linux and WebAssembly editor written in Rust for [BLKit experiment-01](https://github.com/friendly-business-machines/blkit/tree/experiment-01). The GPUI frontend uses GPUI Kit’s code editor and input controls, a custom BL syntax highlighter and a GPUI drawing surface for the process diagram.
+BL Studio is a desktop and WebAssembly editor written in Rust for [BLKit experiment-01](https://github.com/friendly-business-machines/blkit/tree/experiment-01). The GPUI frontend uses GPUI Kit’s code editor and input controls, a custom BL syntax highlighter and a GPUI drawing surface for the process diagram.
 
 ## Hosted web app
 
@@ -39,7 +39,7 @@ blkit = "0.1.0"
 build_target = "crate"
 ```
 
-Both the editor and server use [the same resolver](../src/revision.rs). An unsupported pin or package version produces a diagnostic. Without a manifest the editor uses the current snapshot for source checks. Jobs need a manifest, which the revision picker can create. To roll the window forward, update both Cargo manifests and lockfiles, the shared resolver, and the compatibility tests. No project can request a runtime compiler download. Cargo fetches the pinned crates when building Studio. The [Linux Flatpak](releases.md#desktop) includes the same revision window.
+Both the editor and server use [the same resolver](../src/revision.rs). An unsupported pin or package version produces a diagnostic. Without a manifest the editor uses the current snapshot for source checks. Jobs need a manifest, which the revision picker can create. To roll the window forward, update both Cargo manifests and lockfiles, the shared resolver, and the compatibility tests. No project can request a runtime compiler download. Cargo fetches the pinned crates when building Studio. The [native desktop apps](releases.md#desktop) includes the same revision window.
 
 ### Jobs
 
@@ -47,7 +47,7 @@ Open the clock icon or **View → Jobs**. Save outstanding edits before starting
 
 - **Project tests** runs a fixed smoke suite covering manifest loading, BLKit validation, transpilation and Rust syntax checks. It does not execute project-authored code or custom test suites.
 - **Transpile to Rust** also produces a downloadable source ZIP with a manifest pinned to the corresponding BLKit Git revision. It excludes cached dependencies. Building that ZIP elsewhere requires Cargo and access to its dependencies.
-- **Compile library** runs the configured build runner against the generated crate. The button is disabled until the operator sets `BL_STUDIO_BUILD_RUNNER` to an absolute executable path. The server invokes the runner with no arguments in the generated crate directory. Success means a zero exit status. The worker retains the build log and deletes the scratch directory.
+- **Compile library** on desktop uses local Cargo after confirmation. The generated library uses the pinned Git revision. [Install optional tools](releases.md#optional-tools) and only compile trusted projects. On a server the job runs the configured build runner against the generated crate. The button is disabled until the operator sets `BL_STUDIO_BUILD_RUNNER` to an absolute executable path. The server invokes the runner with no arguments in the generated crate directory. Success means a zero exit status. The worker retains the build log and deletes the scratch directory.
 
 ![Jobs and a completed transpilation](jobs.png)
 
@@ -105,7 +105,7 @@ Click **Agent Chats** on the activity bar to open the full conversation list. Us
 
 ![Agent conversation in its own tab](chat.png)
 
-The Rust server launches [Codex CLI](https://developers.openai.com/codex/cli/) when a message is sent. Development used version 0.180.0. Editing, Git and export work without Codex.
+Desktop users can [set up Codex and sign in](releases.md#optional-tools) under **Help → Desktop tools**. The desktop app or Rust server launches [Codex CLI](https://developers.openai.com/codex/cli/) when a message is sent. Development used version 0.180.0. Editing, Git and export work without Codex.
 
 ### OpenAI with ChatGPT
 
@@ -126,7 +126,7 @@ Run Ollama or LM Studio on the server with a Codex-compatible model that support
 
 ### What is sent and changed
 
-Sending a message shares the last 12 messages in the selected thread, active path, BLKit diagnostics and **all loaded .bl files** with the selected provider. The manifest contents are excluded. Credentials stay with the server CLI. The server accepts one chat request per account at a time and times out after 150 seconds.
+Sending a message shares the last 12 messages in the selected thread, active path, BLKit diagnostics and **all loaded .bl files** with the selected provider. The manifest contents are excluded. Credentials stay with the CLI. The server accepts one chat request per account at a time and times out after 150 seconds.
 
 The server requests [structured output](https://developers.openai.com/codex/noninteractive/) from an ephemeral, read-only Codex invocation in a temporary directory. The response contains a message and ordered text replacements. The editor stages them against a snapshot, requires unique matches in existing BL files, and checks for intervening edits before applying. Any mismatch rejects the entire proposal. Review diagnostics before accepting changes. You can explicitly accept a draft that still has validation errors.
 

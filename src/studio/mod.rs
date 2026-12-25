@@ -193,6 +193,8 @@ enum Popup {
     Bar(TopMenu),
     Export,
     Projects,
+    #[cfg(feature = "desktop")]
+    Name(bool),
     Revision,
     Search,
     Insert,
@@ -202,6 +204,8 @@ enum Popup {
     Review,
     Diff,
     Help,
+    #[cfg(feature = "desktop")]
+    Tools,
 }
 #[derive(Clone, Copy, PartialEq)]
 enum Pane {
@@ -248,6 +252,8 @@ struct Studio {
     errors: Vec<(usize, String)>,
     menu_row: Option<usize>,
     section: Section,
+    #[cfg(feature = "desktop")]
+    tools: platform::Tools,
     jobs: jobs::Jobs,
     git: control::Git,
     commit: Entity<InputState>,
@@ -366,10 +372,23 @@ impl Studio {
             .detach();
         }
         cx.subscribe_in(&query, window, |this, _, event: &InputEvent, w, cx| {
-            if matches!(event, InputEvent::PressEnter { .. })
-                && let Some((_, _, cmd)) = this.search(cx).into_iter().next()
-            {
-                this.run(cmd, w, cx);
+            if matches!(event, InputEvent::PressEnter { .. }) {
+                #[cfg(feature = "desktop")]
+                if let Some(Popup::Name(project)) = this.popup {
+                    this.run(
+                        if project {
+                            Cmd::CreateProject
+                        } else {
+                            Cmd::New
+                        },
+                        w,
+                        cx,
+                    );
+                    return;
+                }
+                if let Some((_, _, cmd)) = this.search(cx).into_iter().next() {
+                    this.run(cmd, w, cx);
+                }
             }
             cx.notify();
         })
@@ -392,6 +411,8 @@ impl Studio {
             errors: vec![],
             menu_row: None,
             section: Section::Explorer,
+            #[cfg(feature = "desktop")]
+            tools: platform::Tools::default(),
             jobs: jobs::Jobs::default(),
             git: control::Git::default(),
             commit: cx.new(|cx| InputState::new(window, cx).placeholder("Commit message")),

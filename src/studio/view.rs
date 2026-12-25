@@ -61,10 +61,16 @@ pub(super) fn tap(
     id: impl Into<SharedString>,
     cmd: Cmd,
 ) -> Stateful<Div> {
+    clickable(cx, id, cmd).hover(|s| s.bg(rgb(0x30313e)))
+}
+pub(super) fn clickable(
+    cx: &mut Context<Studio>,
+    id: impl Into<SharedString>,
+    cmd: Cmd,
+) -> Stateful<Div> {
     row()
         .id(id.into())
         .cursor_pointer()
-        .hover(|s| s.bg(rgb(0x30313e)))
         .on_click(cx.listener(move |s, _, w, cx| {
             cx.stop_propagation();
             s.run(cmd.clone(), w, cx);
@@ -89,7 +95,7 @@ pub(super) fn primary(
     cmd: Cmd,
     text: impl Into<SharedString>,
 ) -> Stateful<Div> {
-    tap(cx, id, cmd)
+    clickable(cx, id, cmd)
         .bg(rgb(ACCENT))
         .hover(|s| s.bg(rgb(0x876cf4)))
         .rounded_md()
@@ -535,6 +541,14 @@ impl Studio {
                 }
                 "Pin BLKit revision in blkit.toml"
             }
+            #[cfg(feature = "desktop")]
+            Name(project) => {
+                if project {
+                    "New project"
+                } else {
+                    "New BL file"
+                }
+            }
             Projects => {
                 for name in &self.git.status.projects {
                     items.push((
@@ -607,6 +621,8 @@ impl Studio {
             }
             Review => "Review agent changes",
             Diff => "Git diff",
+            #[cfg(feature = "desktop")]
+            Tools => "Desktop tools",
             Help => concat!("BL Studio · GPUI · ", env!("CARGO_PKG_VERSION")),
         };
         let mut body = col()
@@ -632,6 +648,50 @@ impl Studio {
                 I::X,
                 Cmd::Dismiss,
             )));
+        #[cfg(feature = "desktop")]
+        if let Name(project) = p {
+            body = body.child(Input::new(&self.query)).child(primary(
+                cx,
+                "create",
+                if project {
+                    Cmd::CreateProject
+                } else {
+                    Cmd::New
+                },
+                "Create",
+            ));
+        }
+        #[cfg(feature = "desktop")]
+        if p == Tools {
+            let tools = &self.tools;
+            body = body
+                .child(
+                    col()
+                        .gap(px(7.))
+                        .p(px(12.))
+                        .bg(rgb(BG))
+                        .rounded_md()
+                        .children(tools.versions.iter().map(|v| div().child(v.clone()))),
+                )
+                .child(div().text_color(rgb(MUTED)).child(tools.notice));
+            if !tools.busy {
+                let mut buttons = row().gap(px(8.)).child(primary(
+                    cx,
+                    "refresh-tools",
+                    Cmd::Tools(false),
+                    "Refresh",
+                ));
+                if tools.login {
+                    buttons = buttons.child(primary(
+                        cx,
+                        "login",
+                        Cmd::Tools(true),
+                        "Sign in with ChatGPT",
+                    ));
+                }
+                body = body.child(buttons);
+            }
+        }
         if p == Search {
             body = body.child(Input::new(&self.query));
         }
@@ -641,7 +701,7 @@ impl Studio {
             body = body.child(self.review(cx));
         } else if p == Help {
             body=body.child("Use + to insert a step on a flow. Connect two nodes with the link tool. Edit bindings directly in Source. Press Enter to commit properties.\n\nCtrl P   Search files and symbols\nCtrl Shift F   Search project\nCtrl S   Save active file\nCtrl Z   Undo   ·   Ctrl Shift Z   Redo\n\nAgent changes are reviewed before being applied. Export the project ZIP to keep all changes.");
-        } else if items.is_empty() {
+        } else if items.is_empty() && matches!(p, Search | Processes | Insert) {
             body = body.child("No matches");
         } else {
             body = body.child(
@@ -999,7 +1059,7 @@ impl Render for Studio {
             return div().size_full().bg(rgb(BG));
         }
         if !self.git.connected() || self.git.opening {
-            return col()
+            let splash = col()
                 .size_full()
                 .items_center()
                 .justify_center()
@@ -1022,6 +1082,13 @@ impl Render for Studio {
                         "Retry",
                     ))
                 });
+            #[cfg(feature = "desktop")]
+            let splash = splash
+                .child(primary(cx, "tools", Cmd::Tools(false), "Desktop tools"))
+                .when(self.popup == Some(Popup::Tools), |d| {
+                    d.child(self.popup(Popup::Tools, width, cx))
+                });
+            return splash;
         }
         let simulation = self.group.tabs.chat().is_none() && self.group.sim.is_some();
         let show_left = self.left && (!simulation || width >= 980.);

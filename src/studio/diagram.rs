@@ -181,7 +181,7 @@ impl Studio {
             for (j, line) in points.windows(2).enumerate() {
                 let [(x, y), (u, v)] = [line[0], line[1]];
                 hits.push(
-                    tap(cx, format!("flow-{i}-{j}"), edge_cmd.clone())
+                    clickable(cx, format!("flow-{i}-{j}"), edge_cmd.clone())
                         .absolute()
                         .left(px(x.min(u) - 5.))
                         .top(px(y.min(v) - 5.))

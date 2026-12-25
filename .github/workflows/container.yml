@@ -19,28 +19,23 @@ jobs:
         with:
           ref: ${{ github.event.release.tag_name }}
           persist-credentials: false
-      - name: Verify server archive
+      - name: Verify container archive
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(scripts/release/version.py "$TAG")
-          archive="bl-studio-server-$version-linux-$(uname -m).tar.gz"
+          archive="bl-studio-container-$version-linux-$(uname -m).tar.gz"
           gh release download "$TAG" -p "$archive" -p SHA256SUMS
           grep -F "  $archive" SHA256SUMS | sha256sum -c -
-          mkdir extracted
-          tar -xzf "$archive" -C extracted --strip-components 1
-      - name: Test native image
-        run: |
-          docker build -f deploy/Dockerfile --label "org.opencontainers.image.version=${TAG#v}" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" -t bl-studio:test extracted
-          scripts/release/container-test.sh bl-studio:test
+          docker load -i "$archive"
+          scripts/release/container-test.sh "$IMAGE:$version"
       - name: Upload tested image
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           ref="$IMAGE:build-$GITHUB_RUN_ID-$(uname -m)"
-          docker tag bl-studio:test "$ref"
+          docker tag "$IMAGE:${TAG#v}" "$ref"
           docker push "$ref"
   manifest:
     needs: image

@@ -41,6 +41,10 @@ impl Studio {
                 return;
             }
         }
+        #[cfg(feature = "desktop")]
+        if !platform::allow_job(&action, platform::confirm) {
+            return;
+        }
         let generation = self.generation;
         self.jobs.error.clear();
         self.jobs.busy = true;
@@ -151,8 +155,24 @@ impl Studio {
                 button
                     .opacity(0.55)
                     .child(space())
-                    .child(div().text_size(px(11.)).child("No runner"))
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .child(if cfg!(feature = "desktop") {
+                                "Rust unavailable"
+                            } else {
+                                "No runner"
+                            }),
+                    )
             });
+        }
+        #[cfg(feature = "desktop")]
+        if !list.compiler {
+            actions = actions.child(
+                tap(cx, "setup-rust", Cmd::Tools(false))
+                    .text_color(rgb(PURPLE))
+                    .child("Set up desktop tools…"),
+            );
         }
         if !self.jobs.error.is_empty() {
             actions = actions.child(div().text_color(rgb(RED)).child(self.jobs.error.clone()));

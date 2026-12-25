@@ -20,6 +20,8 @@ pub(super) enum Cmd {
     Expand,
     Diagram,
     Help,
+    #[cfg(feature = "desktop")]
+    Tools(bool),
     Menu(Popup),
     Dismiss,
     Validate,
@@ -180,6 +182,45 @@ impl Studio {
         })
         .detach();
     }
+    fn name_for(
+        &mut self,
+        project: bool,
+        previous: Option<Popup>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<String> {
+        let default = if project {
+            "my-project"
+        } else {
+            "processes/workflow.bl"
+        };
+        #[cfg(feature = "desktop")]
+        {
+            if previous == Some(Popup::Name(project)) {
+                self.focus.focus(w, cx);
+                return Some(self.query.read(cx).value().trim().to_owned());
+            }
+            self.popup = Some(Popup::Name(project));
+            self.query.update(cx, |state, cx| {
+                state.set_value(default, w, cx);
+                state.focus(w, cx);
+            });
+            None
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = (previous, w, cx);
+            platform::prompt(
+                if project {
+                    "New project"
+                } else {
+                    "New BL file"
+                },
+                default,
+            )
+        }
+    }
+
     pub(super) fn run(&mut self, cmd: Cmd, w: &mut Window, cx: &mut Context<Self>) {
         let previous = self.popup.take();
         self.menu_row = None;
@@ -295,7 +336,7 @@ impl Studio {
                 );
             }
             CreateProject => {
-                if let Some(name) = platform::prompt("New project", "my-project") {
+                if let Some(name) = self.name_for(true, previous, w, cx) {
                     let text = "namespace workflow;\nversion \"1.0\";\n\nstart_event start {}\nend_event done {}\n\nprocess workflow {\n  flow start -> done;\n}\n";
                     let files = vec![
                         ("processes/workflow.bl".to_owned(), text.into()),
@@ -358,6 +399,28 @@ impl Studio {
                     Pane::Diagram
                 }
             }
+            #[cfg(feature = "desktop")]
+            Tools(login) => {
+                self.popup = Some(Popup::Tools);
+                if !self.tools.busy {
+                    self.tools.busy = true;
+                    self.tools.notice = if login {
+                        "Complete Codex sign-in in your browser."
+                    } else {
+                        "Checking tools…"
+                    };
+                    cx.spawn_in(w, async move |this, cx| {
+                        let tools = platform::tools(login).await;
+                        let _ = cx.update(|_, cx| {
+                            this.update(cx, |s, cx| {
+                                s.tools = tools;
+                                cx.notify();
+                            })
+                        });
+                    })
+                    .detach();
+                }
+            }
             Help => self.popup = Some(Popup::Help),
             Menu(menu) => {
                 if !matches!(menu, Popup::Bar(_)) || previous != Some(menu) {
@@ -387,7 +450,7 @@ impl Studio {
             }
             Open(folder) => self.picker(folder, w, cx),
             New => {
-                if let Some(path) = platform::prompt("New BL file", "processes/workflow.bl") {
+                if let Some(path) = self.name_for(false, previous, w, cx) {
                     let id = base(&path).trim_end_matches(".bl").replace('-', "_");
                     if crate::model::valid_path(&path)
                         && path.ends_with(".bl")

@@ -111,19 +111,27 @@ async fn chat(
         }
         std::fs::create_dir_all(path).map_err(|_| failed("Cannot open agent profile."))?;
     }
-    match tokio::time::timeout(Duration::from_secs(150), invoke(req, home)).await {
+    match tokio::time::timeout(
+        Duration::from_secs(150),
+        invoke(req, home, Command::new("codex")),
+    )
+    .await
+    {
         Ok(result) => result.map(Json),
         Err(_) => Err(failed("Agent timed out. Try a smaller request.")),
     }
 }
 
-async fn invoke(req: Request, home: Option<std::path::PathBuf>) -> Result<Reply, Failure> {
+async fn invoke(
+    req: Request,
+    home: Option<std::path::PathBuf>,
+    mut command: Command,
+) -> Result<Reply, Failure> {
     let unavailable = |_| failed("Could not run Codex. Check installation and permissions.");
     let temp = tempfile::tempdir().map_err(unavailable)?;
     let schema = temp.path().join("schema.json");
     let output = temp.path().join("reply.json");
     std::fs::write(&schema, include_bytes!("schema.json")).map_err(unavailable)?;
-    let mut command = Command::new("codex");
     if let Some(home) = home {
         command
             .env("CODEX_HOME", &home)

@@ -31,7 +31,27 @@ struct Entry {
     cancel: Option<oneshot::Sender<()>>,
 }
 
-fn compiler() -> Option<std::path::PathBuf> {
+#[derive(Clone, Copy)]
+pub(super) enum Environment {
+    Desktop,
+    Server,
+}
+
+impl Environment {
+    fn compiler(self) -> Option<Command> {
+        match self {
+            Self::Server => runner().map(Command::new),
+            Self::Desktop => {
+                let rustc = crate::local::tool("rustc")?;
+                let mut cmd = crate::local::command("cargo")?;
+                cmd.args(["build", "--lib", "--quiet"]).env("RUSTC", rustc);
+                Some(cmd)
+            }
+        }
+    }
+}
+
+fn runner() -> Option<std::path::PathBuf> {
     std::env::var_os("BL_STUDIO_BUILD_RUNNER")
         .map(std::path::PathBuf::from)
         .filter(|p| p.is_absolute() && p.is_file())
@@ -76,10 +96,7 @@ impl Queue {
     }
 
     fn view(&mut self, workspace: &str, action: JobAction) -> Result<JobList, Failure> {
-        let mut result = JobList {
-            compiler: compiler().is_some(),
-            ..Default::default()
-        };
+        let mut result = JobList::default();
         match action {
             JobAction::Clear => self
                 .entries
@@ -131,12 +148,15 @@ pub async fn handle(
     if !req.workspace.starts_with(&format!("{user}/")) {
         return Err((StatusCode::CONFLICT, "Reload your workspace.".into()));
     }
-    dispatch(state, req, move |id| git::snapshot(&bridge.data, &user, id))
-        .await
-        .map(Json)
+    dispatch(Environment::Server, state, req, move |id| {
+        git::snapshot(&bridge.data, &user, id)
+    })
+    .await
+    .map(Json)
 }
 
 pub(super) async fn dispatch(
+    env: Environment,
     state: Arc<crate::User>,
     req: JobRequest,
     snapshot: impl FnOnce(String) -> Result<Files, String> + Send + 'static,
@@ -144,7 +164,7 @@ pub(super) async fn dispatch(
     let workspace = req.workspace;
     let jobs = state.jobs.clone();
     if let JobAction::Start(kind) = req.action {
-        if kind == JobKind::Compile && compiler().is_none() {
+        if kind == JobKind::Compile && env.compiler().is_none() {
             return Err(failed("Build runner is not configured."));
         }
         let id = workspace.clone();
@@ -162,14 +182,15 @@ pub(super) async fn dispatch(
             .unwrap()
             .enqueue(workspace.clone(), kind, files)?
         {
-            tokio::spawn(drain(jobs.clone()));
+            tokio::spawn(drain(env, jobs.clone()));
         }
     }
-    let view = jobs.lock().unwrap().view(&workspace, req.action)?;
+    let mut view = jobs.lock().unwrap().view(&workspace, req.action)?;
+    view.compiler = env.compiler().is_some();
     Ok(view)
 }
 
-async fn drain(jobs: Arc<Mutex<Queue>>) {
+async fn drain(env: Environment, jobs: Arc<Mutex<Queue>>) {
     loop {
         let (id, kind, source, mut cancelled) = {
             let mut q = jobs.lock().unwrap();
@@ -191,7 +212,7 @@ async fn drain(jobs: Arc<Mutex<Queue>>) {
         };
         let outcome = tokio::select! {
             _=&mut cancelled=>continue,
-            result=tokio::time::timeout(Duration::from_secs(300),run(source,kind))=>result.unwrap_or_else(|_|Err("Job timed out after 5 minutes.".into())),
+            result=tokio::time::timeout(Duration::from_secs(300),run(env,source,kind))=>result.unwrap_or_else(|_|Err("Job timed out after 5 minutes.".into())),
         };
         let mut q = jobs.lock().unwrap();
         if let Some(entry) = q
@@ -219,7 +240,7 @@ async fn drain(jobs: Arc<Mutex<Queue>>) {
     }
 }
 
-async fn run(source: Files, kind: JobKind) -> Result<(String, Files), String> {
+async fn run(env: Environment, source: Files, kind: JobKind) -> Result<(String, Files), String> {
     let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
     for (path, text) in source {
         let file = dir.path().join(path);
@@ -231,12 +252,13 @@ async fn run(source: Files, kind: JobKind) -> Result<(String, Files), String> {
         .current_dir(dir.path())
         .arg("--bl-worker")
         .env_clear();
+    #[cfg(windows)]
+    worker.creation_flags(0x08000000);
     let mut log = execute(worker).await?;
     let root = dir.path().join(".blkit");
     if kind == JobKind::Compile {
-        let mut build = Command::new(compiler().ok_or("Missing build runner")?);
-        build.current_dir(&root);
-        log.push_str(&execute(build).await?);
+        log.push_str(&compile(env, &root).await?);
+        log.push_str("\nPASS   Compiled library");
     }
     let mut output = vec![];
     if kind == JobKind::Transpile {
@@ -245,6 +267,16 @@ async fn run(source: Files, kind: JobKind) -> Result<(String, Files), String> {
         output.push(("Cargo.toml".into(), portable_manifest(&root)?));
     }
     Ok((log, output))
+}
+
+async fn compile(env: Environment, root: &Path) -> Result<String, String> {
+    let mut build = env.compiler().ok_or("Missing build runner")?;
+    if matches!(env, Environment::Desktop) {
+        fs::write(root.join("Cargo.toml"), portable_manifest(root)?).map_err(|e| e.to_string())?;
+        build.env("CARGO_TARGET_DIR", root.join("target"));
+    }
+    build.current_dir(root);
+    execute(build).await
 }
 
 async fn execute(mut cmd: Command) -> Result<String, String> {
@@ -295,7 +327,7 @@ fn collect(root: &Path, dir: &Path, files: &mut Files) -> Result<(), String> {
                 path.strip_prefix(root)
                     .unwrap()
                     .to_string_lossy()
-                    .into_owned(),
+                    .replace('\\', "/"),
                 fs::read_to_string(path).map_err(|e| e.to_string())?,
             ));
         }
@@ -367,7 +399,23 @@ mod tests {
     }
 
     #[test]
+    fn server_never_autodetects_cargo() {
+        assert_eq!(Environment::Server.compiler().is_some(), runner().is_some());
+        assert!(Environment::Desktop.compiler().is_some());
+    }
+
+    #[test]
     fn generated_packages_match_both_pins() {
+        check_packages(false);
+    }
+
+    #[test]
+    #[ignore = "downloads and builds the pinned BLKit dependencies using Cargo"]
+    fn compile_both_desktop_snapshots() {
+        check_packages(true);
+    }
+
+    fn check_packages(build: bool) {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         let s = git::dispatch(
@@ -393,6 +441,14 @@ mod tests {
             let manifest = portable_manifest(&dir.path().join(".blkit")).unwrap();
             assert!(manifest.contains(revision.sha()) && !manifest.contains("path = "));
             assert!(manifest.parse::<toml_edit::DocumentMut>().is_ok());
+            if build {
+                let root = dir.path().join(".blkit");
+                tokio::runtime::Runtime::new()
+                    .unwrap()
+                    .block_on(compile(Environment::Desktop, &root))
+                    .unwrap();
+                assert!(root.join("target/debug").is_dir());
+            }
         }
         fs::write(&path, original.replace("0.1.0", "9.9.9")).unwrap();
         assert!(

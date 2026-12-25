@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+export CODEX_HOME="${XDG_DATA_HOME:?}/bl-studio/codex"
+umask 077
+mkdir -p "$CODEX_HOME"
+exec "$XDG_DATA_HOME/bl-studio/tools/codex" -c 'cli_auth_credentials_store="file"' "$@"

@@ -113,7 +113,7 @@ checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 
 [[package]]
 name = "bl-studio-server"
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 dependencies = [
  "axum",
  "blkit-transpiler 0.1.0 (git+https://github.com/friendly-business-machines/blkit.git?rev=6964798187067b4eeceb3389edfd6e7171d6c079)",

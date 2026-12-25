@@ -1,0 +1,25 @@
+#!/bin/sh
+# Optional, per-user installation in Flatpak's private app data.
+set -eu
+umask 077
+version=0.180.0
+arch=$(uname -m)
+case "$arch" in
+    x86_64) digest=5e71d014a798f154f0bf569f7b3b580b6506ddc3981fadbe8c7947c9bb8ea008 ;;
+    aarch64) digest=4ed8e88d543f90fb5d695303f739f3ec50a515cf1d8cf04f6c24e3d5c9b7409c ;;
+    *) exit 1 ;;
+esac
+dest=${XDG_DATA_HOME:?}/bl-studio/tools
+export CODEX_HOME="$XDG_DATA_HOME/bl-studio/codex"
+mkdir -p "$CODEX_HOME"
+mkdir -p "$dest"
+stage=$(mktemp -d "$dest/install.XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
+cd "$stage"
+name=codex-$arch-unknown-linux-musl
+curl -fsSL --retry 3 --proto '=https' -o codex.tar.gz "https://github.com/openai/codex/releases/download/rust-v$version/$name.tar.gz"
+echo "$digest  codex.tar.gz" | sha256sum -c -
+tar -xzf codex.tar.gz "$name"
+chmod 700 "$name"
+mv -f "$name" "$dest/codex"
+"$dest/codex" --version
