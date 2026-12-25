@@ -4,6 +4,7 @@ https://github.com/friendly-business-machines/bl-studio/tree/vVERSION
 
 The editor bundles Inter, JetBrains Mono and IBM Plex Sans (OFL.txt),
 Lucide icons (LICENSE-LUCIDE), GPUI and GPUI Kit (Apache-2.0).
-BLKit source snapshots used by both editions:
+Both editions include the following BLKit snapshots under AGPL-3.0.
+See LICENSE for the licence text and these links for the corresponding source.
 https://github.com/friendly-business-machines/blkit/tree/6964798187067b4eeceb3389edfd6e7171d6c079
 https://github.com/friendly-business-machines/blkit/tree/aa41751e20765f73f93cc3e2492ba4b858e8f871
