@@ -15,7 +15,10 @@ app=$stage/app
 flatpak build-init "$app" "$id" "$sdk" "$sdk" 25.08
 install -Dm755 "$binary" "$app/files/bin/bl-studio"
 install -Dm644 "deploy/$id.desktop" "$app/files/share/applications/$id.desktop"
-install -Dm644 public/mark.svg "$app/files/share/icons/hicolor/scalable/apps/$id.svg"
+# Use the SDK renderer so export works without a host SVG loader.
+icon="$app/files/share/icons/hicolor/128x128/apps/$id.png"
+mkdir -p "$(dirname "$icon")"
+flatpak build "$app" rsvg-convert -w 128 -h 128 < public/mark.svg > "$icon"
 docs=$app/files/share/doc/bl-studio
 mkdir -p "$docs"
 cp LICENSE src/studio/{LICENSE-LUCIDE,fonts/OFL.txt} "$docs"

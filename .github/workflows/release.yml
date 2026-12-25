@@ -46,7 +46,7 @@ jobs:
           name: site
           path: site.tar.gz
           retention-days: 3
-  linux:
+  server:
     needs: [version, web]
     strategy:
       fail-fast: false
@@ -65,10 +65,6 @@ jobs:
           rust=$(python3 -c 'import tomllib; print(tomllib.load(open("mise.toml","rb"))["tools"]["rust"]["version"])')
           rustup toolchain install "$rust" --profile minimal
           echo "RUSTUP_TOOLCHAIN=$rust" >> "$GITHUB_ENV"
-          sudo apt-get update
-          sudo apt-get install -y flatpak libxkbcommon-x11-dev libfontconfig1-dev libwayland-dev libxcb1-dev
-          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install --user --noninteractive -y flathub org.freedesktop.Sdk//25.08
       - name: Test standalone archive and image
         run: |
           mkdir dist extracted
@@ -79,18 +75,43 @@ jobs:
           scripts/release/test-server.py extracted/bl-studio-server
           docker build -f deploy/Dockerfile -t bl-studio:test extracted
           scripts/release/container-test.sh bl-studio:test
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: downloads-server-${{ matrix.runner }}
+          path: target/downloads/*
+          if-no-files-found: error
+  desktop:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up native builds
+        run: |
+          rust=$(python3 -c 'import tomllib; print(tomllib.load(open("mise.toml","rb"))["tools"]["rust"]["version"])')
+          rustup toolchain install "$rust" --profile minimal
+          echo "RUSTUP_TOOLCHAIN=$rust" >> "$GITHUB_ENV"
+          sudo apt-get update
+          sudo apt-get install -y flatpak libxkbcommon-x11-dev libfontconfig1-dev libwayland-dev libxcb1-dev
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user --noninteractive -y flathub org.freedesktop.Sdk//25.08
       - name: Build and test Flatpak
         run: |
           cargo build --release --locked --features desktop --bin bl-studio
           scripts/release/flatpak.sh
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: downloads-${{ matrix.runner }}
+          name: downloads-desktop-${{ matrix.runner }}
           path: target/downloads/*
           if-no-files-found: error
   draft:
     if: github.ref_type == 'tag' && github.event_name == 'push'
-    needs: [version, checks, linux]
+    needs: [version, checks, server, desktop]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -115,6 +136,7 @@ jobs:
       - uses: actions/attest-build-provenance@v4.2.2
         with:
           subject-checksums: downloads/SHA256SUMS
+          create-storage-record: false
       - name: Create a draft for review
         env:
           GH_TOKEN: ${{ github.token }}
